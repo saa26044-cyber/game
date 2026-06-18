@@ -1,0 +1,933 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>ぷよぷよ風 パズルゲーム・プロトタイプ</title>
+    <!-- Tailwind CSS for styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts for modern look -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=M+PLUS+Rounded+1c:wght@700;900&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', 'M PLUS Rounded 1c', sans-serif;
+            background: radial-gradient(circle, #1a1535 0%, #070512 100%);
+            touch-action: none; /* ダブルタップズームや不要なスクロールを防止 */
+        }
+        canvas {
+            image-rendering: auto;
+        }
+    </style>
+</head>
+<body class="h-[100dvh] w-screen text-white flex flex-col justify-between p-2 md:p-4 overflow-hidden select-none">
+
+    <!-- ヘッダー部分（モバイルではコンパクトに） -->
+    <header class="text-center py-1 flex-shrink-0">
+        <h1 class="text-2xl md:text-3xl font-extrabold tracking-wider bg-clip-text text-transparent bg-gradient-to-r from-pink-400 via-purple-400 to-cyan-400 font-sans">
+            PUYO PUYO PRETTY
+        </h1>
+        <p class="text-[9px] md:text-xs text-gray-400">ぷにぷに繋がる！極かわ連鎖プロトタイプ</p>
+    </header>
+
+    <!-- メインコンテンツ領域（画面に綺麗に収まる高さ制限付き） -->
+    <main class="w-full max-w-4xl flex flex-row gap-2 md:gap-6 items-center justify-center flex-grow overflow-hidden max-h-[calc(100dvh-170px)] md:max-h-[calc(100dvh-120px)]">
+        
+        <!-- 左サイドバー: スコアと情報 -->
+        <div class="w-24 md:w-44 flex flex-col justify-center gap-2 md:gap-4 bg-purple-950/30 p-2 md:p-4 rounded-2xl border border-purple-500/20 backdrop-blur-md shadow-xl h-full max-h-[500px]">
+            <div class="text-center md:text-left">
+                <div class="text-[9px] md:text-xs text-purple-300 font-bold uppercase tracking-wider">SCORE</div>
+                <div id="score" class="text-base md:text-2xl font-black text-yellow-300">000000</div>
+            </div>
+            <div class="text-center md:text-left">
+                <div class="text-[9px] md:text-xs text-purple-300 font-bold uppercase tracking-wider">CHAIN</div>
+                <div id="chain-count" class="text-sm md:text-2xl font-black text-pink-400">0 連鎖</div>
+            </div>
+            <div class="text-center md:text-left">
+                <div class="text-[9px] md:text-xs text-purple-300 font-bold uppercase tracking-wider">MAX</div>
+                <div id="max-chain-count" class="text-sm md:text-2xl font-black text-cyan-400">0 連鎖</div>
+            </div>
+            <!-- NEXTエリア -->
+            <div class="text-center md:text-left flex flex-col items-center md:items-start">
+                <div class="text-[9px] md:text-xs text-purple-300 font-bold uppercase tracking-wider">NEXT</div>
+                <div class="mt-1 flex justify-center bg-black/30 p-1.5 rounded-xl border border-purple-500/20 shadow-inner">
+                    <canvas id="next-canvas" width="44" height="88" class="rounded-lg"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <!-- 中央: メインゲームボード（外枠をスリムに） -->
+        <div class="relative flex flex-col items-center justify-center h-full flex-grow md:flex-grow-0 max-h-[500px]">
+            <div id="board-container" class="relative p-1 bg-gradient-to-b from-purple-900/20 to-indigo-950/40 rounded-2xl border-2 md:border-4 border-purple-900/60 shadow-2xl backdrop-blur-md h-full flex items-center justify-center">
+                <!-- ゲームオーバーオーバーレイ -->
+                <div id="gameover-screen" class="absolute inset-0 bg-black/90 flex-col items-center justify-center rounded-xl flex hidden z-10 transition-opacity duration-300">
+                    <h2 class="text-2xl md:text-3xl font-extrabold text-pink-500 mb-1 tracking-widest">GAME OVER</h2>
+                    <p class="text-gray-400 mb-4 text-[10px] md:text-xs">ぷよが一番上まで届いちゃいました</p>
+                    <button id="restart-btn" class="px-5 py-2.5 bg-gradient-to-r from-pink-500 to-purple-600 text-white font-extrabold text-xs md:text-sm rounded-full shadow-lg hover:scale-105 active:scale-95 transition-transform duration-200">
+                        もう一回あそぶ！
+                    </button>
+                </div>
+                
+                <!-- キャンバス -->
+                <canvas id="game-canvas" class="rounded-xl shadow-inner h-full"></canvas>
+            </div>
+        </div>
+
+        <!-- 右サイドバー: PC用の操作方法（モバイルでは非表示） -->
+        <div class="hidden lg:flex w-52 flex-col gap-3 bg-purple-950/30 p-4 rounded-2xl border border-purple-500/20 backdrop-blur-md text-xs max-h-[500px] h-full justify-center">
+            <h3 class="font-extrabold text-yellow-300 border-b border-purple-800/50 pb-2 flex items-center gap-1">
+                🎮 PCキー操作
+            </h3>
+            <ul class="space-y-2 text-purple-200">
+                <li class="flex justify-between items-center">
+                    <span>ひだり移動</span>
+                    <kbd class="px-2 py-0.5 bg-purple-900/50 rounded border border-purple-700 text-[10px]">←</kbd>
+                </li>
+                <li class="flex justify-between items-center">
+                    <span>みぎ移動</span>
+                    <kbd class="px-2 py-0.5 bg-purple-900/50 rounded border border-purple-700 text-[10px]">→</kbd>
+                </li>
+                <li class="flex justify-between items-center">
+                    <span>はや落とし</span>
+                    <kbd class="px-2 py-0.5 bg-purple-900/50 rounded border border-purple-700 text-[10px]">↓</kbd>
+                </li>
+                <li class="flex justify-between items-center">
+                    <span>ひだり回転</span>
+                    <kbd class="px-2 py-0.5 bg-purple-900/50 rounded border border-purple-700 text-[10px]">Z</kbd>
+                </li>
+                <li class="flex justify-between items-center">
+                    <span>みぎ回転</span>
+                    <kbd class="px-2 py-0.5 bg-purple-900/50 rounded border border-purple-700 text-[10px]">X / Space</kbd>
+                </li>
+            </ul>
+        </div>
+    </main>
+
+    <!-- モバイル用仮想キーボード（スマホでも超快適、押しやすいように押しっぱなし対策も万全） -->
+    <div class="w-full max-w-md mx-auto flex-shrink-0 mt-1 mb-2">
+        <div class="grid grid-cols-5 gap-1.5 md:gap-3 bg-purple-950/20 p-2 rounded-2xl border border-purple-500/10 backdrop-blur-md">
+            <button id="btn-left" class="py-3 md:py-4 bg-purple-900/40 active:bg-pink-600/80 rounded-xl font-bold flex items-center justify-center text-lg md:text-xl shadow-md touch-none select-none transition-colors">←</button>
+            <button id="btn-rot-ccw" class="py-3 md:py-4 bg-indigo-900/40 active:bg-pink-600/80 rounded-xl font-bold flex flex-col items-center justify-center text-xs shadow-md touch-none select-none transition-colors">↺<span class="text-[8px] scale-90">左回転</span></button>
+            <button id="btn-down" class="py-3 md:py-4 bg-purple-900/40 active:bg-pink-600/80 rounded-xl font-bold flex items-center justify-center text-lg md:text-xl shadow-md touch-none select-none transition-colors">↓</button>
+            <button id="btn-rot-cw" class="py-3 md:py-4 bg-indigo-900/40 active:bg-pink-600/80 rounded-xl font-bold flex flex-col items-center justify-center text-xs shadow-md touch-none select-none transition-colors">↻<span class="text-[8px] scale-90">右回転</span></button>
+            <button id="btn-right" class="py-3 md:py-4 bg-purple-900/40 active:bg-pink-600/80 rounded-xl font-bold flex items-center justify-center text-lg md:text-xl shadow-md touch-none select-none transition-colors">→</button>
+        </div>
+    </div>
+
+    <!-- フッター（超省スペース） -->
+    <footer class="w-full text-center text-purple-400/40 text-[8px] py-1 border-t border-purple-950/30 flex-shrink-0">
+        &copy; Puyo Puyo Pretty. Powered by Canvas & Cute Physics.
+    </footer>
+
+    <!-- JavaScript Game Code -->
+    <script>
+        // ==========================================
+        // 定数定義 & 設定
+        // ==========================================
+        const COLS = 6;      // フィールドの列数
+        const ROWS = 12;     // フィールドの行数
+
+        // 圧倒的にカワイイぷよの色設計（画像17002184753359339034.jpegのようなパステルかつ高彩度のツヤツヤカラー）
+        const COLORS = {
+            0: { name: 'empty', fill: 'transparent', stroke: 'transparent' },
+            1: { name: 'red', fill: '#ff4d6d', light: '#ffccd5', dark: '#c71585', glow: '#ff758f' },    // ピーチピンクレッド
+            2: { name: 'blue', fill: '#3a86ff', light: '#b5e2ff', dark: '#002085', glow: '#70a6ff' },   // ソーダブルー
+            3: { name: 'green', fill: '#38b000', light: '#ccff33', dark: '#004b23', glow: '#70e000' },  // メロングリーン
+            4: { name: 'yellow', fill: '#ffbd00', light: '#ffea00', dark: '#9e6100', glow: '#ffe57f' }  // レモンイエロー
+        };
+
+        const STATES = {
+            PLAYING: 'PLAYING',
+            FALLING: 'FALLING',
+            ELIMINATING: 'ELIMINATING',
+            GAME_OVER: 'GAME_OVER'
+        };
+
+        // ==========================================
+        // ゲーム状態変数
+        // ==========================================
+        let canvas, ctx;
+        let nextCanvas, nextCtx;
+        
+        let board = Array.from({ length: ROWS }, () => Array(COLS).fill(0));
+        let gameState = STATES.PLAYING;
+        
+        let score = 0;
+        let chainCount = 0;
+        let displayChainCount = 0;
+        let maxChainCount = 0;
+        let baseFallSpeed = 1000;
+        let softDropSpeed = 50;
+        let dropInterval = baseFallSpeed;
+        let lastDropTime = 0;
+
+        // 呼吸・ぷにぷにアニメーション用の時間カウンタ
+        let gameTime = 0;
+
+        // 操作中のぷよ情報
+        let currentPuyo = {
+            axisX: 2,
+            axisY: 0,
+            axisColor: 1,
+            childColor: 2,
+            dir: 0 // (0:上, 1:右, 2:下, 3:左)
+        };
+
+        let nextPuyo = {
+            axisColor: 1,
+            childColor: 2
+        };
+
+        let lastTime = 0;
+        let animTimer = 0;
+        let flashOpacity = 1.0;
+        let puyosToEliminate = [];
+
+        let particles = [];
+        let chainPopups = [];
+
+        const DIR_OFFSETS = [
+            { dx: 0, dy: -1 }, // 上
+            { dx: 1, dy: 0 },  // 右
+            { dx: 0, dy: 1 },  // 下
+            { dx: -1, dy: 0 }  // 左
+        ];
+
+        // ==========================================
+        // 初期化 & レスポンシブサイズ計算
+        // ==========================================
+        window.onload = function() {
+            canvas = document.getElementById('game-canvas');
+            ctx = canvas.getContext('2d');
+            
+            nextCanvas = document.getElementById('next-canvas');
+            nextCtx = nextCanvas.getContext('2d');
+
+            resizeCanvas();
+            window.addEventListener('resize', resizeCanvas);
+
+            setupEventListeners();
+            initGame();
+
+            requestAnimationFrame(gameLoop);
+        };
+
+        // 高さに追従し、画面に絶対に収まるサイズに調整する
+        function resizeCanvas() {
+            const container = document.getElementById('board-container');
+            const availableHeight = container.clientHeight - 8; // パディングを考慮
+            
+            // アスペクト比1:2を保ち、縦幅に綺麗に合わせる
+            const targetHeight = availableHeight;
+            const targetWidth = targetHeight / 2;
+
+            canvas.height = targetHeight;
+            canvas.width = targetWidth;
+
+            // ネクストキャンバスのサイズも親に合わせて適正化
+            nextCanvas.width = 44;
+            nextCanvas.height = 88;
+            drawNextPuyo();
+        }
+
+        function initGame() {
+            board = Array.from({ length: ROWS }, () => Array(COLS).fill(0));
+            score = 0;
+            chainCount = 0;
+            displayChainCount = 0;
+            maxChainCount = 0;
+            particles = [];
+            chainPopups = [];
+            gameState = STATES.PLAYING;
+            
+            updateScoreUI();
+            generateNextPuyo();
+            spawnPuyo();
+            
+            document.getElementById('gameover-screen').classList.add('hidden');
+        }
+
+        function generateNextPuyo() {
+            nextPuyo.axisColor = Math.floor(Math.random() * 4) + 1;
+            nextPuyo.childColor = Math.floor(Math.random() * 4) + 1;
+            drawNextPuyo();
+        }
+
+        function spawnPuyo() {
+            currentPuyo.axisX = 2;
+            currentPuyo.axisY = 1;
+            currentPuyo.axisColor = nextPuyo.axisColor;
+            currentPuyo.childColor = nextPuyo.childColor;
+            currentPuyo.dir = 0;
+
+            generateNextPuyo();
+
+            if (board[currentPuyo.axisY][currentPuyo.axisX] !== 0) {
+                gameOver();
+            }
+        }
+
+        function gameOver() {
+            gameState = STATES.GAME_OVER;
+            document.getElementById('gameover-screen').classList.remove('hidden');
+        }
+
+        // ==========================================
+        // 操作イベントリスナー
+        // ==========================================
+        function setupEventListeners() {
+            // キーボード
+            window.addEventListener('keydown', function(e) {
+                if (gameState !== STATES.PLAYING) return;
+
+                switch(e.code) {
+                    case 'ArrowLeft':
+                        moveActivePuyo(-1, 0);
+                        break;
+                    case 'ArrowRight':
+                        moveActivePuyo(1, 0);
+                        break;
+                    case 'ArrowDown':
+                        dropInterval = softDropSpeed;
+                        break;
+                    case 'KeyZ':
+                        rotatePuyo(-1);
+                        break;
+                    case 'KeyX':
+                    case 'Space':
+                        rotatePuyo(1);
+                        break;
+                }
+            });
+
+            window.addEventListener('keyup', function(e) {
+                if (e.code === 'ArrowDown') {
+                    dropInterval = baseFallSpeed;
+                }
+            });
+
+            // モバイル操作用（連続タップ対応 & ダブルタップズーム防止）
+            const mobileBtnMap = [
+                { id: 'btn-left', action: () => moveActivePuyo(-1, 0) },
+                { id: 'btn-right', action: () => moveActivePuyo(1, 0) },
+                { id: 'btn-down', action: () => { dropInterval = softDropSpeed; }, onUp: () => { dropInterval = baseFallSpeed; } },
+                { id: 'btn-rot-ccw', action: () => rotatePuyo(-1) },
+                { id: 'btn-rot-cw', action: () => rotatePuyo(1) }
+            ];
+
+            mobileBtnMap.forEach(btn => {
+                const el = document.getElementById(btn.id);
+                if (el) {
+                    el.addEventListener('touchstart', (e) => {
+                        e.preventDefault();
+                        if (gameState !== STATES.PLAYING) return;
+                        btn.action();
+                    }, { passive: false });
+
+                    if (btn.onUp) {
+                        el.addEventListener('touchend', (e) => {
+                            e.preventDefault();
+                            btn.onUp();
+                        }, { passive: false });
+                    }
+                }
+            });
+
+            document.getElementById('restart-btn').addEventListener('click', function() {
+                initGame();
+            });
+        }
+
+        function moveActivePuyo(dx, dy) {
+            const nextX = currentPuyo.axisX + dx;
+            const nextY = currentPuyo.axisY + dy;
+
+            if (isValidPosition(nextX, nextY) && isValidPosition(nextX + DIR_OFFSETS[currentPuyo.dir].dx, nextY + DIR_OFFSETS[currentPuyo.dir].dy)) {
+                currentPuyo.axisX = nextX;
+                currentPuyo.axisY = nextY;
+                return true;
+            }
+            return false;
+        }
+
+        function isValidPosition(x, y) {
+            if (x < 0 || x >= COLS || y < 0 || y >= ROWS) return false;
+            return board[y][x] === 0;
+        }
+
+        function rotatePuyo(direction) {
+            let newDir = (currentPuyo.dir + direction + 4) % 4;
+            let offset = DIR_OFFSETS[newDir];
+            let targetChildX = currentPuyo.axisX + offset.dx;
+            let targetChildY = currentPuyo.axisY + offset.dy;
+
+            if (isValidPosition(targetChildX, targetChildY)) {
+                currentPuyo.dir = newDir;
+                return;
+            }
+
+            // 壁キック補正
+            if (targetChildX >= COLS) {
+                if (isValidPosition(currentPuyo.axisX - 1, currentPuyo.axisY) && 
+                    isValidPosition(currentPuyo.axisX - 1 + offset.dx, currentPuyo.axisY + offset.dy)) {
+                    currentPuyo.axisX -= 1;
+                    currentPuyo.dir = newDir;
+                    return;
+                }
+            }
+            if (targetChildX < 0) {
+                if (isValidPosition(currentPuyo.axisX + 1, currentPuyo.axisY) && 
+                    isValidPosition(currentPuyo.axisX + 1 + offset.dx, currentPuyo.axisY + offset.dy)) {
+                    currentPuyo.axisX += 1;
+                    currentPuyo.dir = newDir;
+                    return;
+                }
+            }
+            if (targetChildY >= ROWS || !isValidPosition(targetChildX, targetChildY)) {
+                if (isValidPosition(currentPuyo.axisX, currentPuyo.axisY - 1) && 
+                    isValidPosition(currentPuyo.axisX + offset.dx, currentPuyo.axisY - 1 + offset.dy)) {
+                    currentPuyo.axisY -= 1;
+                    currentPuyo.dir = newDir;
+                    return;
+                }
+            }
+        }
+
+        // ==========================================
+        // 落下処理・ちぎれ落下処理
+        // ==========================================
+        function handleFalling(time) {
+            if (time - lastDropTime > dropInterval) {
+                const moved = moveActivePuyo(0, 1);
+                if (!moved) {
+                    settleActivePuyo();
+                }
+                lastDropTime = time;
+            }
+        }
+
+        function settleActivePuyo() {
+            const ax = currentPuyo.axisX;
+            const ay = currentPuyo.axisY;
+            const cx = ax + DIR_OFFSETS[currentPuyo.dir].dx;
+            const cy = ay + DIR_OFFSETS[currentPuyo.dir].dy;
+
+            if (ay >= 0 && ay < ROWS && ax >= 0 && ax < COLS) {
+                board[ay][ax] = currentPuyo.axisColor;
+            }
+            if (cy >= 0 && cy < ROWS && cx >= 0 && cx < COLS) {
+                board[cy][cx] = currentPuyo.childColor;
+            }
+
+            gameState = STATES.FALLING;
+            chainCount = 0; 
+        }
+
+        function dropFloatingPuyos() {
+            let droppedAny = false;
+            for (let y = ROWS - 2; y >= 0; y--) {
+                for (let x = 0; x < COLS; x++) {
+                    if (board[y][x] !== 0 && board[y + 1][x] === 0) {
+                        board[y + 1][x] = board[y][x];
+                        board[y][x] = 0;
+                        droppedAny = true;
+                    }
+                }
+            }
+            return droppedAny;
+        }
+
+        // ==========================================
+        // 4個結合消去ロジック & 連鎖検知
+        // ==========================================
+        function checkAndEliminateMatches() {
+            let visited = Array.from({ length: ROWS }, () => Array(COLS).fill(false));
+            let matchesFound = [];
+
+            for (let y = 0; y < ROWS; y++) {
+                for (let x = 0; x < COLS; x++) {
+                    const color = board[y][x];
+                    if (color !== 0 && !visited[y][x]) {
+                        let connectedGroup = [];
+                        getConnectedPuyos(x, y, color, visited, connectedGroup);
+                        if (connectedGroup.length >= 4) {
+                            matchesFound = matchesFound.concat(connectedGroup);
+                        }
+                    }
+                }
+            }
+            return matchesFound;
+        }
+
+        function getConnectedPuyos(startX, startY, color, visited, group) {
+            const stack = [{ x: startX, y: startY }];
+            visited[startY][startX] = true;
+
+            while (stack.length > 0) {
+                const current = stack.pop();
+                group.push(current);
+
+                const directions = [
+                    { dx: 0, dy: -1 },
+                    { dx: 1, dy: 0 },
+                    { dx: 0, dy: 1 },
+                    { dx: -1, dy: 0 }
+                ];
+
+                for (let dir of directions) {
+                    const nx = current.x + dir.dx;
+                    const ny = current.y + dir.dy;
+
+                    if (nx >= 0 && nx < COLS && ny >= 0 && ny < ROWS) {
+                        if (!visited[ny][nx] && board[ny][nx] === color) {
+                            visited[ny][nx] = true;
+                            stack.push({ x: nx, y: ny });
+                        }
+                    }
+                }
+            }
+        }
+
+        function createParticles(x, y, color) {
+            const count = 12;
+            for (let i = 0; i < count; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const speed = 2 + Math.random() * 5;
+                particles.push({
+                    x: x,
+                    y: y,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed - 1,
+                    color: color,
+                    alpha: 1.0,
+                    size: 3 + Math.random() * 5,
+                    life: 25 + Math.random() * 20
+                });
+            }
+        }
+
+        function triggerChainPopup(chain, x, y) {
+            chainPopups.push({
+                text: `${chain} 連鎖!!`,
+                x: x,
+                y: y,
+                age: 0,
+                maxAge: 55,
+                scale: 1.0
+            });
+        }
+
+        // ==========================================
+        // メインゲームループ
+        // ==========================================
+        function gameLoop(time) {
+            const delta = time - lastTime;
+            lastTime = time;
+            gameTime += delta * 0.005; // ぷにぷに動く時間アニメーション
+
+            // パーティクル更新
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.vy += 0.08;
+                p.alpha -= 0.025;
+                p.life--;
+                if (p.life <= 0 || p.alpha <= 0) {
+                    particles.splice(i, 1);
+                }
+            }
+
+            // ポップアップ更新
+            for (let i = chainPopups.length - 1; i >= 0; i--) {
+                const popup = chainPopups[i];
+                popup.age++;
+                popup.y -= 0.6;
+                if (popup.age < 12) {
+                    popup.scale = 1.0 + (popup.age / 12) * 0.4;
+                } else {
+                    popup.scale = 1.4 - ((popup.age - 12) / (popup.maxAge - 12)) * 0.4;
+                }
+                if (popup.age >= popup.maxAge) {
+                    chainPopups.splice(i, 1);
+                }
+            }
+
+            switch (gameState) {
+                case STATES.PLAYING:
+                    handleFalling(time);
+                    break;
+
+                case STATES.FALLING:
+                    animTimer += delta;
+                    if (animTimer > 80) {
+                        const continuesToFall = dropFloatingPuyos();
+                        animTimer = 0;
+                        if (!continuesToFall) {
+                            gameState = STATES.ELIMINATING;
+                            puyosToEliminate = checkAndEliminateMatches();
+                            flashOpacity = 1.0;
+                        }
+                    }
+                    break;
+
+                case STATES.ELIMINATING:
+                    if (puyosToEliminate.length > 0) {
+                        animTimer += delta;
+                        flashOpacity = Math.abs(Math.sin(animTimer * 0.018));
+
+                        if (animTimer > 500) {
+                            const gridW = canvas.width / COLS;
+                            const gridH = canvas.height / ROWS;
+
+                            let avgX = 0;
+                            let avgY = 0;
+                            
+                            puyosToEliminate.forEach(puyo => {
+                                const colorId = board[puyo.y][puyo.x];
+                                const color = COLORS[colorId] || COLORS[1];
+                                avgX += puyo.x;
+                                avgY += puyo.y;
+
+                                createParticles((puyo.x + 0.5) * gridW, (puyo.y + 0.5) * gridH, color);
+                                board[puyo.y][puyo.x] = 0;
+                            });
+
+                            avgX = (avgX / puyosToEliminate.length) * gridW;
+                            avgY = (avgY / puyosToEliminate.length) * gridH;
+
+                            chainCount++;
+                            displayChainCount = chainCount;
+                            if (chainCount > maxChainCount) {
+                                maxChainCount = chainCount;
+                            }
+
+                            score += puyosToEliminate.length * 15 * chainCount;
+                            updateScoreUI();
+                            triggerChainPopup(chainCount, avgX, avgY);
+
+                            puyosToEliminate = [];
+                            gameState = STATES.FALLING;
+                            animTimer = 0;
+                        }
+                    } else {
+                        spawnPuyo();
+                        gameState = STATES.PLAYING;
+                    }
+                    break;
+            }
+
+            render();
+            requestAnimationFrame(gameLoop);
+        }
+
+        function updateScoreUI() {
+            document.getElementById('score').innerText = String(score).padStart(6, '0');
+            document.getElementById('chain-count').innerText = `${displayChainCount} 連鎖`;
+            document.getElementById('max-chain-count').innerText = `${maxChainCount} 連鎖`;
+        }
+
+        // ==========================================
+        // 描画（極かわグラフィック & 連結描画）
+        // ==========================================
+        function render() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            const gridW = canvas.width / COLS;
+            const gridH = canvas.height / ROWS;
+
+            // 背景デザイン（ネオン調ガイドライン）
+            ctx.strokeStyle = 'rgba(139, 92, 246, 0.08)';
+            ctx.lineWidth = 1;
+            for (let x = 1; x < COLS; x++) {
+                ctx.beginPath();
+                ctx.moveTo(x * gridW, 0);
+                ctx.lineTo(x * gridW, canvas.height);
+                ctx.stroke();
+            }
+            for (let y = 1; y < ROWS; y++) {
+                ctx.beginPath();
+                ctx.moveTo(0, y * gridH);
+                ctx.lineTo(canvas.width, y * gridH);
+                ctx.stroke();
+            }
+
+            // 1. 盤面のぷよ（結合処理を含めて描画）
+            for (let y = 0; y < ROWS; y++) {
+                for (let x = 0; x < COLS; x++) {
+                    const colorId = board[y][x];
+                    if (colorId !== 0) {
+                        const isEliminating = puyosToEliminate.some(p => p.x === x && p.y === y);
+                        const opacity = isEliminating ? flashOpacity : 1.0;
+                        
+                        // 上下左右に同色のぷよがあるか探索して、ぷにゅっと連結させる
+                        const connects = {
+                            up: y > 0 && board[y-1][x] === colorId,
+                            down: y < ROWS - 1 && board[y+1][x] === colorId,
+                            left: x > 0 && board[y][x-1] === colorId,
+                            right: x < COLS - 1 && board[y][x+1] === colorId
+                        };
+
+                        drawPuyoCell(ctx, x * gridW, y * gridH, gridW, gridH, colorId, opacity, false, connects);
+                    }
+                }
+            }
+
+            // 2. 操作中のぷよ（軸＆子）
+            if (gameState === STATES.PLAYING) {
+                const ax = currentPuyo.axisX;
+                const ay = currentPuyo.axisY;
+                const cx = ax + DIR_OFFSETS[currentPuyo.dir].dx;
+                const cy = ay + DIR_OFFSETS[currentPuyo.dir].dy;
+
+                // 軸ぷよ
+                if (ay >= 0) {
+                    // 同色で隣り合っている場合のみ連結
+                    const colorMatched = currentPuyo.axisColor === currentPuyo.childColor;
+                    const connects = {
+                        up: colorMatched && currentPuyo.dir === 0,
+                        right: colorMatched && currentPuyo.dir === 1,
+                        down: colorMatched && currentPuyo.dir === 2,
+                        left: colorMatched && currentPuyo.dir === 3
+                    };
+                    drawPuyoCell(ctx, ax * gridW, ay * gridH, gridW, gridH, currentPuyo.axisColor, 1.0, true, connects);
+                }
+                // 子ぷよ
+                if (cy >= 0) {
+                    const colorMatched = currentPuyo.axisColor === currentPuyo.childColor;
+                    const connects = {
+                        up: colorMatched && currentPuyo.dir === 2, // 軸から見て逆
+                        right: colorMatched && currentPuyo.dir === 3,
+                        down: colorMatched && currentPuyo.dir === 0,
+                        left: colorMatched && currentPuyo.dir === 1
+                    };
+                    drawPuyoCell(ctx, cx * gridW, cy * gridH, gridW, gridH, currentPuyo.childColor, 1.0, false, connects);
+                }
+            }
+
+            // 3. 飛び散る光る星屑パーティクル
+            particles.forEach(p => {
+                ctx.save();
+                ctx.globalAlpha = p.alpha;
+                ctx.fillStyle = p.color.light;
+                ctx.shadowColor = p.color.glow;
+                ctx.shadowBlur = 8;
+                
+                // 可愛い星型を描画
+                ctx.beginPath();
+                ctx.moveTo(p.x, p.y - p.size);
+                for (let i = 0; i < 5; i++) {
+                    ctx.lineTo(p.x + p.size * Math.cos((18 + i * 72) * Math.PI / 180), p.y - p.size * Math.sin((18 + i * 72) * Math.PI / 180));
+                    ctx.lineTo(p.x + (p.size / 2) * Math.cos((54 + i * 72) * Math.PI / 180), p.y - (p.size / 2) * Math.sin((54 + i * 72) * Math.PI / 180));
+                }
+                ctx.closePath();
+                ctx.fill();
+                ctx.restore();
+            });
+
+            // 4. 極太袋文字の3D風連鎖表示
+            chainPopups.forEach(popup => {
+                ctx.save();
+                ctx.translate(popup.x, popup.y);
+                ctx.scale(popup.scale, popup.scale);
+
+                const alpha = Math.min(1.0, (popup.maxAge - popup.age) / 12);
+                ctx.globalAlpha = alpha;
+
+                ctx.font = '900 24px "M PLUS Rounded 1c", sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+
+                // ド派手なピンクイエローの虹色グラデーション
+                const textGradient = ctx.createLinearGradient(-30, -10, 30, 10);
+                textGradient.addColorStop(0, '#ff007f');
+                textGradient.addColorStop(0.5, '#ffd166');
+                textGradient.addColorStop(1, '#ff007f');
+
+                // 影・立体感を表現するアウトライン
+                ctx.strokeStyle = '#1a052e';
+                ctx.lineWidth = 6;
+                ctx.strokeText(popup.text, 0, 0);
+
+                ctx.strokeStyle = '#ffffff';
+                ctx.lineWidth = 2;
+                ctx.strokeText(popup.text, 0, 0);
+
+                ctx.fillStyle = textGradient;
+                ctx.fillText(popup.text, 0, 0);
+
+                ctx.restore();
+            });
+        }
+
+        // ==========================================
+        // うるうる目の極かわぷよ描画関数 (呼吸ぷにぷに＆結合対応)
+        // ==========================================
+        function drawPuyoCell(context, x, y, w, h, colorId, opacity = 1.0, isAxis = false, connects = null) {
+            const color = COLORS[colorId];
+            if (!color) return;
+
+            context.save();
+            context.globalAlpha = opacity;
+
+            const cx = x + w / 2;
+            const cy = y + h / 2;
+
+            // ぷにぷにと呼吸するアニメーション補正値
+            // 各ぷよの位置（x, y）ごとにわずかに位相をずらして個別に生きているように見せる
+            const phase = (x * 0.5 + y * 0.3);
+            const scaleY = 1.0 + Math.sin(gameTime * 2.5 + phase) * 0.03;
+            const scaleX = 1.0 - Math.sin(gameTime * 2.5 + phase) * 0.03;
+
+            context.translate(cx, cy);
+            context.scale(scaleX, scaleY);
+            context.translate(-cx, -cy);
+
+            const radius = w * 0.44;
+
+            // 1. 同色ぷよとの連結部分（肉盛り/ブリッジ）を先に描画する
+            if (connects) {
+                context.beginPath();
+                context.fillStyle = color.fill;
+                
+                // 結合している方向に向けて太めのコネクションパスを作成
+                const extend = w * 0.52; // セルをはみ出す長さ
+                const thickness = radius * 0.95; // 繋ぎ目の太さ
+
+                if (connects.up) {
+                    context.fillRect(cx - thickness, cy - extend, thickness * 2, extend);
+                }
+                if (connects.down) {
+                    context.fillRect(cx - thickness, cy, thickness * 2, extend);
+                }
+                if (connects.left) {
+                    context.fillRect(cx - extend, cy - thickness, extend, thickness * 2);
+                }
+                if (connects.right) {
+                    context.fillRect(cx, cy - thickness, extend, thickness * 2);
+                }
+                context.fill();
+            }
+
+            // 2. メインの体（球体）を描画
+            context.beginPath();
+            context.arc(cx, cy, radius, 0, Math.PI * 2);
+
+            // 立体感あふれるグラデーション（上部は明るく、下部は暗く、輪郭は影）
+            const gradient = context.createRadialGradient(cx - radius * 0.2, cy - radius * 0.2, radius * 0.15, cx, cy, radius);
+            gradient.addColorStop(0, color.light);
+            gradient.addColorStop(0.35, color.fill);
+            gradient.addColorStop(0.9, color.dark);
+            gradient.addColorStop(1, 'rgba(0,0,0,0.45)');
+
+            context.fillStyle = gradient;
+            
+            // 影（ふんわり浮いている感じ）
+            context.shadowColor = 'rgba(7, 5, 18, 0.4)';
+            context.shadowBlur = 4;
+            context.shadowOffsetY = 2;
+            context.fill();
+            context.shadowColor = 'transparent';
+
+            // 3. 上部のうるツヤハイライト（うるおいたっぷり）
+            context.beginPath();
+            context.ellipse(cx - radius * 0.32, cy - radius * 0.35, radius * 0.24, radius * 0.12, -Math.PI / 4, 0, Math.PI * 2);
+            context.fillStyle = 'rgba(255, 255, 255, 0.75)';
+            context.fill();
+
+            // 4. 【顔のパーツ】（画像17002184753359339034.jpegのように超絶かわいく）
+            const eyeSize = radius * 0.19; // 大きめのおめめ
+            const pupilSize = eyeSize * 0.42; // 黒目
+            const eyeOffsetX = radius * 0.32; // 離れすぎず、寄り目気味に
+            const eyeOffsetY = -radius * 0.08;
+
+            // 4-1. ほんのりピンクのほっぺ（チーク）
+            const cheekSize = radius * 0.18;
+            const cheekOffsetX = radius * 0.42;
+            const cheekOffsetY = radius * 0.1;
+            [-1, 1].forEach(side => {
+                const chx = cx + cheekOffsetX * side;
+                const chy = cy + cheekOffsetY;
+                const cheekGrad = context.createRadialGradient(chx, chy, 0, chx, chy, cheekSize);
+                cheekGrad.addColorStop(0, 'rgba(255, 77, 109, 0.7)');
+                cheekGrad.addColorStop(1, 'rgba(255, 77, 109, 0)');
+                context.beginPath();
+                context.arc(chx, chy, cheekSize, 0, Math.PI * 2);
+                context.fillStyle = cheekGrad;
+                context.fill();
+            });
+
+            // 4-2. 目（白目 ＋ うるうるの瞳）
+            [-1, 1].forEach(side => {
+                const ex = cx + eyeOffsetX * side;
+                const ey = cy + eyeOffsetY;
+                
+                // 白目（うっすらシャドウを引いてくっきり）
+                context.beginPath();
+                context.arc(ex, ey, eyeSize, 0, Math.PI * 2);
+                context.fillStyle = '#ffffff';
+                context.fill();
+                context.strokeStyle = color.dark;
+                context.lineWidth = 1;
+                context.stroke();
+
+                // 大きなうるうる黒目（少し内側に寄せる）
+                const innerShift = -side * 0.15 * eyeSize;
+                const px = ex + innerShift;
+                const py = ey;
+                context.beginPath();
+                context.arc(px, py, eyeSize * 0.85, 0, Math.PI * 2);
+                context.fillStyle = '#100e17';
+                context.fill();
+
+                // 🌟 ダブルハイライト（うるうる感を最大化するための大小の白い輝き）
+                // メインの大きな光
+                context.beginPath();
+                context.arc(px - eyeSize * 0.25, py - eyeSize * 0.25, eyeSize * 0.32, 0, Math.PI * 2);
+                context.fillStyle = '#ffffff';
+                context.fill();
+
+                // サブの小さな光（うるうる感を爆上げするポイント）
+                context.beginPath();
+                context.arc(px + eyeSize * 0.22, py + eyeSize * 0.22, eyeSize * 0.15, 0, Math.PI * 2);
+                context.fillStyle = '#ffffff';
+                context.fill();
+            });
+
+            // 4-3. にっこりお口（控えめで上品、かわいいベジェ曲線）
+            context.beginPath();
+            const mouthY = cy + radius * 0.04;
+            const mouthW = radius * 0.15;
+            context.moveTo(cx - mouthW, mouthY);
+            // ぷにゅっと上向きに笑うライン
+            context.quadraticCurveTo(cx, mouthY + radius * 0.12, cx + mouthW, mouthY);
+            context.strokeStyle = '#100e17';
+            context.lineWidth = 2.5;
+            context.lineCap = 'round';
+            context.stroke();
+
+            // 5. 軸ぷよを示すかわいいおでこマーク（控えめに）
+            if (isAxis) {
+                context.beginPath();
+                context.arc(cx, cy - radius * 0.65, radius * 0.08, 0, Math.PI * 2);
+                context.fillStyle = 'rgba(255, 255, 255, 0.9)';
+                context.fill();
+            }
+
+            context.restore();
+        }
+
+        // NEXTぷよエリアの描画
+        function drawNextPuyo() {
+            nextCtx.clearRect(0, 0, nextCanvas.width, nextCanvas.height);
+            
+            const w = nextCanvas.width;
+            const size = 18;
+
+            // 子ぷよ (上)
+            drawPuyoCell(nextCtx, w/2 - size/2, 12, size, size, nextPuyo.childColor, 1.0, false);
+            // 軸ぷよ (下)
+            drawPuyoCell(nextCtx, w/2 - size/2, 12 + size + 6, size, size, nextPuyo.axisColor, 1.0, true);
+        }
+    </script>
+</body>
+</html>
